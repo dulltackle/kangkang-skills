@@ -39,22 +39,28 @@ Treat ticks, unticks and the comment (including a new heading) as **one pass on 
 
 ```bash
 test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+(stat -c '%d:%i:%f' -- "$ticket" 2>/dev/null || stat -f '%d:%i:%p' "$ticket") > "$pass/identity"
 git rev-parse --verify HEAD > "$pass/head"
-git ls-files --stage -z -- "$ticket" > "$pass/index"
+git ls-files -v --stage -z -- "$ticket" > "$pass/index"
 cp "$ticket" "$pass/before"
-git hash-object --no-filters "$pass/before" > "$pass/original"
 cp "$pass/before" "$pass/after"
 git --no-optional-locks status --porcelain=v1 -uall -- "$ticket" > "$pass/status"
+git hash-object --no-filters "$pass"/{head,index,status,before} "$pass/identity" > "$pass/original"
 ```
 
 Edit **only** `$pass/after` against that snapshot. On a mismatch or no change, leave the ticket and index alone. Before writing, verify the diff contains only this pass. If the live file has changed, stop without writing.
 
 ```bash
 test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+(stat -c '%d:%i:%f' -- "$ticket" 2>/dev/null || stat -f '%d:%i:%p' "$ticket") > "$pass/live"
+cmp "$pass/identity" "$pass/live"
+git hash-object --no-filters "$pass"/{head,index,status,before} "$pass/identity" > "$pass/check"
+cmp "$pass/original" "$pass/check"
 test "$(git rev-parse --verify HEAD)" = "$(cat "$pass/head")"
-git ls-files --stage -z -- "$ticket" > "$pass/current"
+git ls-files -v --stage -z -- "$ticket" > "$pass/current"
 cmp "$pass/index" "$pass/current"
 cmp "$pass/before" "$ticket"
+git hash-object --no-filters "$pass/after" > "$pass/after-id"
 cp "$pass/after" "$ticket"
 cmp "$pass/after" "$ticket"
 ```
@@ -67,23 +73,35 @@ This skill never stages or commits. Give the caller the snapshot directory and t
 
 ```bash
 test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+(stat -c '%d:%i:%f' -- "$ticket" 2>/dev/null || stat -f '%d:%i:%p' "$ticket") > "$pass/live"
+cmp "$pass/identity" "$pass/live"
+git hash-object --no-filters "$pass"/{head,index,status,before} "$pass/identity" > "$pass/check"
+cmp "$pass/original" "$pass/check"
 test "$(git rev-parse --verify HEAD)" = "$(cat "$pass/head")"
-git ls-files --stage -z -- "$ticket" > "$pass/current"
+git ls-files -v --stage -z -- "$ticket" > "$pass/current"
 cmp "$pass/index" "$pass/current"
+if test -s "$pass/index"; then
+    test "$(head -c 1 "$pass/index")" = H
+fi
 test -f "$pass/status"
 if test -s "$pass/status"; then
     test ! -s "$pass/index"
     grep -q '^?? ' "$pass/status"
 fi
 git diff --cached --quiet HEAD -- "$ticket"
+after=$(git hash-object --no-filters "$pass/after")
+test "$after" = "$(cat "$pass/after-id")"
 cmp "$pass/after" "$ticket"
+touch "$pass/staging"
 git add -- "$ticket"
 expected=$(git hash-object --path="$ticket" "$pass/after")
-git ls-files --stage -z -- "$ticket" > "$pass/candidate"
+git ls-files -v --stage -z -- "$ticket" > "$pass/candidate"
 test "$(git rev-parse --verify ":$ticket")" = "$expected"
-git ls-files --stage -z -- "$ticket" > "$pass/current"
+git ls-files -v --stage -z -- "$ticket" > "$pass/current"
 cmp "$pass/candidate" "$pass/current"
+test "$(head -c 1 "$pass/candidate")" = H
 mv "$pass/candidate" "$pass/staged"
+git hash-object --no-filters "$pass/staged" > "$pass/staged-id"
 cmp "$pass/after" "$ticket"
 ```
 
@@ -91,23 +109,32 @@ Commit only that path (`--only -- "$ticket"`) as a follow-up `chore:` commit, ne
 
 ## Rolling back
 
-On failure **before commit**, undo only this pass. If nothing was written, do nothing. If the commit outcome is unknown, the path or file mode changed, or ownership is unclear, stop without restoring. Never roll back a whole tree or copy the index over the worktree.
+On failure **before commit**, undo only this pass. If nothing was written, do nothing. Check file identity, mode, index flags and all snapshot hashes before changing either layer, even if the index already matches its original state. If the commit outcome is unknown, a snapshot is damaged, or ownership is unclear, stop without restoring. Never roll back a whole tree or copy the index over the worktree.
 
 ```bash
 test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
 base=$(git rev-parse --verify HEAD)
 test "$base" = "$(cat "$pass/head")"
-original=$(git hash-object --no-filters "$pass/before")
-test "$original" = "$(cat "$pass/original")"
-test -f "$pass/index"
+(stat -c '%d:%i:%f' -- "$ticket" 2>/dev/null || stat -f '%d:%i:%p' "$ticket") > "$pass/live"
+cmp "$pass/identity" "$pass/live"
+git hash-object --no-filters "$pass"/{head,index,status,before} "$pass/identity" > "$pass/check"
+cmp "$pass/original" "$pass/check"
+after=$(git hash-object --no-filters "$pass/after")
+test "$after" = "$(cat "$pass/after-id")"
 cmp "$pass/after" "$ticket"
-git ls-files --stage -z -- "$ticket" > "$pass/current"
+git ls-files -v --stage -z -- "$ticket" > "$pass/current"
+if test -e "$pass/staging" || test -e "$pass/staged" || test -e "$pass/staged-id"; then
+    test -f "$pass/staging"
+    test -s "$pass/staged"
+    staged=$(git hash-object --no-filters "$pass/staged")
+    test "$staged" = "$(cat "$pass/staged-id")"
+fi
 if ! cmp -s "$pass/index" "$pass/current"; then
     test -s "$pass/staged"
     cmp "$pass/staged" "$pass/current"
     git restore --source="$base" --staged -- "$ticket"
 fi
-git ls-files --stage -z -- "$ticket" > "$pass/current"
+git ls-files -v --stage -z -- "$ticket" > "$pass/current"
 cmp "$pass/index" "$pass/current"
 cmp "$pass/after" "$ticket"
 cp "$pass/before" "$ticket"

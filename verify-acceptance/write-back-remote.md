@@ -16,7 +16,7 @@ The list is closed. Nothing else is a region: not another wording (`## 验收`, 
 
 **Two acceptance headings** in one body is a mismatch: there is no telling which one is the ticket's. Stop as soon as you find them, before verifying anything: run no criterion, write nothing back, and report where each sits.
 
-A ticket with no region gets the candidate scan, which reads the comments too:
+Always fetch comments for prior decisions. Only scan them for candidate boxes when the body has no region:
 
 ```bash
 gh issue view <n> --json body,comments
@@ -24,12 +24,12 @@ gh issue view <n> --json body,comments
 
 ## GitHub
 
-Re-read, flip, write back, comment:
+Use a private per-run file (`$ticket_body`). Re-read the body and comments before each write. If either changed, reconcile against the fresh version before applying verified edits. Skip the edit when only a comment is due. Skip the comment when nothing changed.
 
 ```bash
-gh issue view <n> --json body --jq .body > "$TMPDIR/issue-<n>.md"
+gh issue view <n> --json body,comments --jq .body > "$ticket_body"
 # edit that file, inside the region only:  - [ ] …  →  - [x] …
-gh issue edit <n> --body-file "$TMPDIR/issue-<n>.md"
+gh issue edit <n> --body-file "$ticket_body"
 gh issue comment <n> --body "<comment-template>"
 ```
 
@@ -43,11 +43,10 @@ Where that file does not say how to edit a ticket body, **stop and ask**. The co
 
 ## On failure: report the split state
 
-Whatever landed before the failure stays landed. Report honestly what landed, what did not, and what is left to do by hand. Give a paste-ready command and **keep the temp body file**: it is the most expensive artefact of the run.
+Whatever landed before the failure stays landed. Report honestly what landed, what did not, and what is left to do by hand. Keep the private file for reconciliation. Re-read the current ticket before retrying. Never replay a stale body or duplicate a successful write.
 
 ```
-⚠ abc1234 is committed, but writing #42's body failed (403). The ticket is unchanged. To finish by hand:
-  gh issue edit 42 --body-file "$TMPDIR/issue-42.md"
+⚠ abc1234 is committed, but writing #42's body failed (403). The ticket is unchanged. Re-read #42 before retrying the missing edits.
 ```
 
 A **mismatch** lands here too: write nothing back and report it the same way.

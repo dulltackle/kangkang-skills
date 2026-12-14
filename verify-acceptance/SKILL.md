@@ -24,7 +24,7 @@ Each file defines the **acceptance-criteria region** for its tracker and how to 
 
 ### 1. Read the criteria
 
-Re-read the ticket from the tracker, never from your context: it may have been edited since. Take the boxes inside the region. Every box outside it (task lists, sub-issue lists, hand-written todos) is out of scope.
+Re-read the ticket and its comment history from the tracker, even when a region exists. Record the verified HEAD. Take the boxes inside the region. For a local write, use the per-pass snapshot and caller handoff in the local guide. Every box outside it (task lists, sub-issue lists, hand-written todos) is out of scope.
 
 **A ticket with no region** (hand-filed issues often have none): tick nothing, then scan the whole ticket, body and comments, for checkboxes. Those boxes are **candidates**: criteria somebody may have meant, written under a heading or in a place the region rule does not cover. Report each group with where it sits and how many boxes it holds, so the gap shows before anyone relies on the ticket:
 
@@ -39,47 +39,43 @@ The criteria are the ticket's, never yours: writing your own is setting your own
 
 ### 2. Verify and classify
 
-Walk every criterion, those already `[x]` included. Each is one of these:
+Assess every item on this revision, including `[x]`. Never infer a pass from a tick. Return one outcome per criterion.
 
-- **`ran`**: you executed something on the current commit and watched it pass: a test, the actual behaviour. Earned, so you tick it in step 3.
-- **`read`**: not executable, and every part of it is a fact that reading settles, each backed by a file and section you can point to: `docs/ci.md` explains A, B and C; names match `GLOSSARY.md`. Earned by that evidence, so you tick it in step 3. A part with no evidence leaves it `[ ]`, reported with what is missing.
-- **`judge`**: a judgement that belongs to a person. The criterion asks for someone's approval or review, or turns on a standard reading cannot settle (clear, readable, reasonable), or the user declined it before: a `Declined by the user` line for it in the ticket's comments with no later confirmation. Earned by the user's word alone, so it waits for step 4. Torn between `read` and `judge`, it is `judge`.
-- **Unverified**: executable, but not run, failed, or blocked (a missing entry point, an unreachable host, an unmet precondition, or something that does not exist yet, such as the PR's own CI). It stays `[ ]`. Neither reading nor the user's word replaces an execution.
+- **Passed (ran):** execute the check on this revision and observe success. For external CI match the exact head SHA.
+- **Passed (read):** for a non-executable fact without a prior judgement requirement, cite a file and section for every part. Re-read on every run. Insufficient evidence on a new item is blocked. Loss of previously verified evidence is a regression.
+- **Confirmed or pending (judge):** approval, subjective quality and previously declined reading criteria require the user's word. Reuse confirmation only for the same criterion and unchanged judged content. If changed or uncertain, leave pending and ask in step 4. When torn between read and judge, choose judge.
+- **Failed:** a check ran and failed, or previously verified reading evidence disappeared. A failure of a previously checked item is a regression.
+- **Blocked:** evidence is incomplete, or an executable check could not run or has no current result. Probe its entry point first and name the missing prerequisite. Neither reading nor human approval substitutes for execution.
+- **Merge-gated:** only checks explicitly identified by the caller as required on this PR's base. Leave these unticked for the gate. Never use a gate to hide an observed failure.
 
-Before calling a criterion blocked, probe its entry point with the tools you have: the command exists, the host answers, you hold the permission. A tool name or an installed file is not proof the current host can call it. Report a blocker as what is missing and how to restore it, then carry on with the rest.
+Match each judgement to the latest recorded user decision for the exact criterion in chronological order. Read the stable prefixes below in any language context. Accept unambiguous older translated records of the user's decision. When history conflicts or cannot be mapped reliably, ask only about that item. A checked box or third-party assertion alone cannot establish approval. When recording a decision, include the judged revision and evidence in the surrounding prose so later runs can compare the content.
 
-Every `ran`, `read` and `judge` carries one line of evidence: which test, what you did, which file and section you read.
+Give one line of evidence or a reason per result. Distinguish a failed run from missing evidence. Continue checking independent criteria. Report every lost tick with the old and new evidence. Preserve a closed ticket's state.
 
-**Regressions.** A criterion already `[x]` that now fails, or a `read` whose evidence is gone from the files, loses its tick, loudly: `⚠ #42 "POST /items returns 201" passed last run, items.test.ts fails on this run, unticked`. Moving the ticket backwards is right; leaving a tick that stopped being true is not. A closed ticket stays closed: untick, comment, and report it. Reopening is the user's call.
+### 3. Write back the results
 
-A `read` is re-read on every run, like a `ran` is re-run. A `judge` the user already confirmed keeps its tick while the content they judged is unchanged: those are asked once, not every run.
+1. Re-read the body and comments. Align against the fresh copy. If the scope or judged content changed, reassess before writing.
+2. Match by exact text in the acceptance region. A missing or ambiguous match stops the run. Write nothing back and report the mismatch.
+3. Flip only boxes inside the region. Tick passes and retain valid confirmations. Clear stale ticks for failures, blocks, unverified facts, pending decisions and merge gates. Record each reason, reserving regression language for actual regressions.
+4. Append an evidence comment when a box changes or a judgement newly awaits confirmation. An unchanged re-run writes nothing unless the user gives a new decision in step 5. Never repeat an identical pending notice.
 
-### 3. Write back the `ran` and `read` ticks
+Tell the caller about failures, missing evidence or pending decisions before waiting for input. Report a write-back mismatch immediately. For local tickets, hand each changed pass to the caller immediately. If committing, the caller completes that pass before the next write. On write failure, stop and report the interruption and any partial writes to the caller, even when rollback succeeded.
 
-1. **Re-read the ticket body** and align against *that* copy. A stale whole-body overwrite clobbers whoever edited it in between.
-2. **Flip only boxes inside the region.** Tick the `ran` and `read` criteria; untick the regressions.
-3. **Match by exact text, and a mismatch stops the run.** A criterion you did not verify stays `[ ]` and is reported. Something you verified with no matching criterion: **stop, write nothing back, and tell the user.** Fuzzy-matching fires exactly when a human edited the ticket, the case you least want a model guessing at.
-4. **Append a comment** from the template below. The body is mutable state; the comment log is the only append-only record, and the only place an untick leaves a trace.
+### 4. Ask about the judgements
 
-**A re-run that changes nothing writes nothing**: no body edit when no box flips, and no comment unless a box flipped or a `judge` criterion now awaits confirmation. Callers re-verify on every run, and a comment per run buries the ones that matter.
-
-**On failure, stop.** These writes fail on permissions, a deleted ticket, or a concurrent edit, and a retry produces the same error later. Every write runs or the run stops: a ticket that got commented but not updated contradicts itself. Your tracker's file gives the wording.
-
-### 4. Ask about the `judge` criteria
-
-Only when unconfirmed `judge` criteria exist; otherwise skip to step 6. Ask one question from the template, listing each criterion with what you read. Ask about the criteria and nothing else. Blocked executable criteria are reported as blockers, and `read` criteria are yours to settle: neither is put to the user for confirmation.
+If none are pending, skip to step 6. Otherwise ask one question listing only the pending items and what you read. Neither blocked executable checks nor evidence you can read need user approval.
 
 ### 5. Write back the confirmations
 
-Only after the user has answered, and only for the criteria they confirmed: their word is what earns those. Same four rules as step 3, with the confirmation comment. A declined criterion stays `[ ]`; the comment records the decline, and a later run asks again.
+After an answer, recheck the content and apply step 3 to those decisions only. Tick confirmed items, leave declined items open and record both decisions. Do not apply approval to changed content or repeat an unchanged decision comment. A later run asks again about declined items.
 
 ### 6. Report
 
-The ticks earned this run, and every criterion still `[ ]` with why.
+Return the verified revision, per-item outcomes and evidence, changed ticks, unresolved reasons and write-back status. Report a missing or ambiguous region explicitly. A caller must never use old ticks as a substitute for this result.
 
 ## Templates
 
-Write the comment, the question, and the report in the language the user's instructions or the repo's history use. The templates fix the structure, not the language.
+Write the comment, the question, and the report in the language the user's instructions or the repo's history use. Keep the exact English decision prefixes `Confirmed by the user:` and `Declined by the user:` followed by a space and the unmodified criterion text, one decision per line. Localize all other prose.
 
 First comment. Omit any line that does not apply:
 
@@ -89,6 +85,7 @@ abc1234 (feat/items)
 Verified by running: POST /items returns 201 and persists; list page shows a skeleton
 Verified by reading: README documents the install steps (README.md#install)
 Unticked on regression: concurrent writes lose no orders (passed last run, items.test.ts fails on this run)
+Blocked: integration test (database unavailable on this revision)
 Awaiting confirmation: error messages read clearly; the design is approved by the team
 </comment-template>
 
