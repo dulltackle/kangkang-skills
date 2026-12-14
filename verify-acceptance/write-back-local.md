@@ -2,7 +2,7 @@
 
 For repos whose `docs/agents/issue-tracker.md` configures **local markdown**. One file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`.
 
-The ticket file is *in* the repo, so every edit to it lands in a commit. Edit it with the Edit tool; the caller commits it on top of the work it verifies.
+Prepare edits on a private copy. The caller commits each pass on top of the work it verifies.
 
 ## The acceptance-criteria region
 
@@ -33,28 +33,85 @@ Drop the sha from the comment's first line and keep the branch: the file lands *
 
 The `**Status:**` line stays as it is: this skill never closes or reopens a ticket.
 
-## Rolling back
+## Before each local write-back
 
-Whenever a run stops before its ticket edit is committed (a mismatch, a write failure, a hook refusing that commit), the ticks already written come back off:
+Treat ticks, unticks and the comment (including a new heading) as **one pass on one ticket**. After the fresh read, set `ticket` to the exact repo-relative path of a regular file without symlinks or hard links and `pass=$(mktemp -d)` to a fresh private directory outside the repo. Use these same paths for the caller. Run each block from the repo root in Bash with `set -eu` and `export GIT_LITERAL_PATHSPECS=1`. Stop on any error.
 
 ```bash
-git checkout -- .scratch/<feature-slug>/issues/<NN>-<slug>.md
+test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+git rev-parse --verify HEAD > "$pass/head"
+git ls-files --stage -z -- "$ticket" > "$pass/index"
+cp "$ticket" "$pass/before"
+git hash-object --no-filters "$pass/before" > "$pass/original"
+cp "$pass/before" "$pass/after"
+git --no-optional-locks status --porcelain=v1 -uall -- "$ticket" > "$pass/status"
 ```
 
-**The path is mandatory and it is one file.** `git checkout .`, `-- .`, `git restore .` and `-A` are all forbidden here: widening this command past the single ticket file destroys the session's entire work, the exact work sitting uncommitted in the tree at the moment you run it.
+Edit **only** `$pass/after` against that snapshot. On a mismatch or no change, leave the ticket and index alone. Before writing, verify the diff contains only this pass. If the live file has changed, stop without writing.
 
-```
-⚠ #03 write-back failed: the ticket has "concurrent writes lose no orders", but nothing verified this run matches it.
-  Nothing changed, nothing committed. The tree is as it was; check the ticket and re-run.
-```
-
-**Rollback only reaches a tracked file.** On a ticket's first run the file is usually untracked, since ticket files are written but not committed until the first write-back is, and `git checkout` fails with `pathspec did not match`. That is expected: leave the edits in place and say plainly what was written, so the user can undo it by hand.
-
-```
-⚠ #03 not committed. The ticket file is not under version control, so it cannot be rolled back.
-  Written: ticked 2 acceptance criteria. Check them by hand and re-run.
+```bash
+test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+test "$(git rev-parse --verify HEAD)" = "$(cat "$pass/head")"
+git ls-files --stage -z -- "$ticket" > "$pass/current"
+cmp "$pass/index" "$pass/current"
+cmp "$pass/before" "$ticket"
+cp "$pass/after" "$ticket"
+cmp "$pass/after" "$ticket"
 ```
 
-## Committing the edit
+## Caller handoff
 
-Each write-back pass lands as its own follow-up `chore:` commit on top of the work it verifies; never amend. Once one has landed, a failure in a later pass (the confirmation pass) is a split state, not a rollback: name the criteria the ticket is behind by.
+This skill never stages or commits. Give the caller the snapshot directory and ticket path. For a commit, start only with a clean tracked ticket or a new, untracked ticket intended for this commit. If the ticket already has unrelated edits, conflicts or special index flags, stop before staging. Other paths never belong in this commit.
+
+**Caller only**, before attempting the follow-up commit, record exactly what this pass staged. Never reconstruct this record after a failure.
+
+```bash
+test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+test "$(git rev-parse --verify HEAD)" = "$(cat "$pass/head")"
+git ls-files --stage -z -- "$ticket" > "$pass/current"
+cmp "$pass/index" "$pass/current"
+test -f "$pass/status"
+if test -s "$pass/status"; then
+    test ! -s "$pass/index"
+    grep -q '^?? ' "$pass/status"
+fi
+git diff --cached --quiet HEAD -- "$ticket"
+cmp "$pass/after" "$ticket"
+git add -- "$ticket"
+expected=$(git hash-object --path="$ticket" "$pass/after")
+git ls-files --stage -z -- "$ticket" > "$pass/candidate"
+test "$(git rev-parse --verify ":$ticket")" = "$expected"
+git ls-files --stage -z -- "$ticket" > "$pass/current"
+cmp "$pass/candidate" "$pass/current"
+mv "$pass/candidate" "$pass/staged"
+cmp "$pass/after" "$ticket"
+```
+
+Commit only that path (`--only -- "$ticket"`) as a follow-up `chore:` commit, never amend. Retire this snapshot once committed. A later confirmation gets a new snapshot. If that pass fails, report which criteria are behind, leaving the earlier commit intact.
+
+## Rolling back
+
+On failure **before commit**, undo only this pass. If nothing was written, do nothing. If the commit outcome is unknown, the path or file mode changed, or ownership is unclear, stop without restoring. Never roll back a whole tree or copy the index over the worktree.
+
+```bash
+test "$(find "$ticket" -prune -type f -links 1 -print)" = "$ticket"
+base=$(git rev-parse --verify HEAD)
+test "$base" = "$(cat "$pass/head")"
+original=$(git hash-object --no-filters "$pass/before")
+test "$original" = "$(cat "$pass/original")"
+test -f "$pass/index"
+cmp "$pass/after" "$ticket"
+git ls-files --stage -z -- "$ticket" > "$pass/current"
+if ! cmp -s "$pass/index" "$pass/current"; then
+    test -s "$pass/staged"
+    cmp "$pass/staged" "$pass/current"
+    git restore --source="$base" --staged -- "$ticket"
+fi
+git ls-files --stage -z -- "$ticket" > "$pass/current"
+cmp "$pass/index" "$pass/current"
+cmp "$pass/after" "$ticket"
+cp "$pass/before" "$ticket"
+cmp "$pass/before" "$ticket"
+```
+
+Only the caller can have recorded a staged version, after checking the original index against the base. A new ticket becomes untracked again and keeps its original contents. On any failed check or partial write, stop, keep the snapshots and report their location and what remains in the index and worktree. Never force a restore or delete the ticket. Remove only this pass's temporary files after verified success or rollback.
