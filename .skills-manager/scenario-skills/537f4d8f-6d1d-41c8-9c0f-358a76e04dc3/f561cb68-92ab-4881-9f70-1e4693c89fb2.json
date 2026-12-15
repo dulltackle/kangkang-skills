@@ -5,8 +5,8 @@
   "sort_order": 2,
   "tools": {
     "antigravity": true,
-    "claude_code": false,
-    "codex": false,
+    "claude_code": true,
+    "codex": true,
     "opencode": true
   }
 }
