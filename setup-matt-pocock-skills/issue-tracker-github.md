@@ -2,6 +2,18 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
+## Acceptance before implementation
+
+When publishing specs or tickets and before applying `ready-for-agent` or `ready-for-human`, put the agreed criteria in the issue body. A triage brief in a comment cannot supply them. If requirements are unclear, leave the issue unready and flag the gap.
+
+Each standalone spec and leaf ticket needs exactly one level-2 heading named `## Acceptance criteria` (case-insensitive), `## 验收标准` or `## 验收条件`. Trim surrounding whitespace. Include at least one non-empty checkbox (`- [ ] …` or `- [x] …`) before the next level-2 heading. Use unchecked boxes for new criteria. Duplicate headings, empty regions and alternative wording need correction before delivery.
+
+Only a parent that solely groups linked children may omit the region. Document child relationships using the conventions below. Deliver the parent with its children. All included children must be ready and any criteria on the parent must also pass verification. A spec without linked children is standalone.
+
+## Test handoff
+
+In the spec's `Testing Decisions`, ticket or handoff, record the agreed public interface, behaviours covered, exclusions and source of confirmation. Pass these decisions to implementers. Reuse unchanged decisions and confirm only missing or changed boundaries before the affected tests. A module list alone does not establish agreement.
+
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
