@@ -9,6 +9,7 @@
     "type": "skillssh",
     "ref": "alibaba/open-code-review/open-code-review-delegate",
     "subpath": "skills/open-code-review-delegate",
-    "branch": null
+    "branch": null,
+    "revision": "428089487c36fb6a6212076958ef53b389d25ff9"
   }
 }
