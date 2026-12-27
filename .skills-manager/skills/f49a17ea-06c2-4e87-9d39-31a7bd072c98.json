@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "skill_id": "f49a17ea-06c2-4e87-9d39-31a7bd072c98",
+  "path": "verify-acceptance",
+  "path_key": "verify-acceptance",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "local",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}

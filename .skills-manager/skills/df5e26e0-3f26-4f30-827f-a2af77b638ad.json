@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "skill_id": "df5e26e0-3f26-4f30-827f-a2af77b638ad",
+  "path": "init-zgnb-project",
+  "path_key": "init-zgnb-project",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "local",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}
